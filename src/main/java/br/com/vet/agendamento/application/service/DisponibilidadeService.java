@@ -12,14 +12,18 @@ import br.com.vet.agendamento.domain.model.Agendamento;
 import br.com.vet.agendamento.domain.model.Disponibilidade;
 import br.com.vet.agendamento.domain.repository.AgendamentoRepository;
 import br.com.vet.agendamento.domain.repository.DisponibilidadeRepository;
+import br.com.vet.agendamento.infrastructure.config.RelogioConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -36,6 +40,13 @@ public class DisponibilidadeService {
 
     private final DisponibilidadeRepository disponibilidadeRepository;
     private final AgendamentoRepository agendamentoRepository;
+
+    private Clock relogio = Clock.system(ZoneId.of(RelogioConfig.ZONA_PADRAO));
+
+    @Autowired
+    void configurarRelogio(Clock relogio) {
+        this.relogio = relogio;
+    }
 
     @Transactional
     public DisponibilidadeResponse criar(DisponibilidadeRequest request) {
@@ -72,7 +83,7 @@ public class DisponibilidadeService {
     @Transactional
     public void excluir(Long id) {
         Disponibilidade disponibilidade = buscarAtiva(id);
-        disponibilidade.setDeletadoEm(LocalDateTime.now());
+        disponibilidade.setDeletadoEm(LocalDateTime.now(relogio));
         disponibilidadeRepository.save(disponibilidade);
     }
 
@@ -81,7 +92,7 @@ public class DisponibilidadeService {
         if (veterinarioId == null || data == null) {
             throw new BusinessException("Veterinário e data são obrigatórios");
         }
-        if (data.isBefore(LocalDate.now())) {
+        if (data.isBefore(LocalDate.now(relogio))) {
             throw new BusinessException("Não é possível consultar horários de datas passadas");
         }
 
@@ -95,8 +106,8 @@ public class DisponibilidadeService {
                 .findByVeterinarioIdAndDataAndDeletadoEmIsNullAndStatusNot(
                         veterinarioId, data, StatusAgendamento.CANCELADO);
 
-        LocalDate hoje = LocalDate.now();
-        LocalTime agora = LocalTime.now();
+        LocalDate hoje = LocalDate.now(relogio);
+        LocalTime agora = LocalTime.now(relogio);
         Set<LocalTime> iniciosAdicionados = new HashSet<>();
         List<HorarioDisponivelResponse> horarios = new ArrayList<>();
 
@@ -129,10 +140,10 @@ public class DisponibilidadeService {
         if (veterinarioId == null || data == null || horaInicio == null) {
             throw new BusinessException("Veterinário, data e horário são obrigatórios");
         }
-        if (data.isBefore(LocalDate.now())) {
+        if (data.isBefore(LocalDate.now(relogio))) {
             throw new BusinessException("Não é possível agendar em data passada");
         }
-        if (data.equals(LocalDate.now()) && horaInicio.isBefore(LocalTime.now())) {
+        if (data.equals(LocalDate.now(relogio)) && horaInicio.isBefore(LocalTime.now(relogio))) {
             throw new BusinessException("Não é possível agendar em horário já passado");
         }
 

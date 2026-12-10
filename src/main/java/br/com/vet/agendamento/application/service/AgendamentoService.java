@@ -12,15 +12,19 @@ import br.com.vet.agendamento.domain.enums.StatusAgendamento;
 import br.com.vet.agendamento.domain.model.Agendamento;
 import br.com.vet.agendamento.domain.model.Disponibilidade;
 import br.com.vet.agendamento.domain.repository.AgendamentoRepository;
+import br.com.vet.agendamento.infrastructure.config.RelogioConfig;
 import br.com.vet.agendamento.infrastructure.security.UsuarioAutenticado;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -31,6 +35,13 @@ public class AgendamentoService {
     private final DisponibilidadeService disponibilidadeService;
     private final IdentidadeGateway identidadeGateway;
     private final UsuarioAutenticado usuarioAutenticado;
+
+    private Clock relogio = Clock.system(ZoneId.of(RelogioConfig.ZONA_PADRAO));
+
+    @Autowired
+    void configurarRelogio(Clock relogio) {
+        this.relogio = relogio;
+    }
 
     @Transactional
     public AgendamentoResponse criar(AgendamentoRequest request) {
@@ -77,7 +88,7 @@ public class AgendamentoService {
 
     @Transactional(readOnly = true)
     public List<AgendamentoResponse> listarFilaEspera(Long veterinarioId, LocalDate data) {
-        LocalDate dia = data != null ? data : LocalDate.now();
+        LocalDate dia = data != null ? data : LocalDate.now(relogio);
         return agendamentoRepository
                 .buscarNoPeriodo(dia, dia, null, veterinarioId, null,
                         StatusAgendamento.AGUARDANDO_ATENDIMENTO)
@@ -118,7 +129,7 @@ public class AgendamentoService {
 
         if (status == StatusAgendamento.AGUARDANDO_ATENDIMENTO
                 && agendamento.getHorarioCheckin() == null) {
-            agendamento.setHorarioCheckin(LocalDateTime.now());
+            agendamento.setHorarioCheckin(LocalDateTime.now(relogio));
         }
         agendamento.setStatus(status);
         return AgendamentoResponse.from(agendamentoRepository.save(agendamento));
@@ -130,7 +141,7 @@ public class AgendamentoService {
 
         if (agendamento.getStatus() == StatusAgendamento.AGUARDANDO_ATENDIMENTO) {
             if (agendamento.getHorarioCheckin() == null) {
-                agendamento.setHorarioCheckin(LocalDateTime.now());
+                agendamento.setHorarioCheckin(LocalDateTime.now(relogio));
                 return AgendamentoResponse.from(agendamentoRepository.save(agendamento));
             }
             return AgendamentoResponse.from(agendamento);
@@ -141,7 +152,7 @@ public class AgendamentoService {
                     "Somente agendamentos com status AGENDADO podem realizar check-in");
         }
 
-        agendamento.setHorarioCheckin(LocalDateTime.now());
+        agendamento.setHorarioCheckin(LocalDateTime.now(relogio));
         agendamento.setStatus(StatusAgendamento.AGUARDANDO_ATENDIMENTO);
         return AgendamentoResponse.from(agendamentoRepository.save(agendamento));
     }
